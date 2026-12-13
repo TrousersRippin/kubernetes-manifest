@@ -1,0 +1,106 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitea
+  namespace: default
+  labels:
+    app: gitea
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate              # RWO Longhorn volume: the old pod must let go before the new one mounts it
+  selector:
+    matchLabels:
+      app: gitea
+  template:
+    metadata:
+      labels:
+        app: gitea
+    spec:
+      securityContext:
+        fsGroup: 1000           # rootless image runs as uid/gid 1000; makes the Longhorn volume writable
+      initContainers:
+        # Waits for Postgres, then creates the gitea role and database if they don't exist.
+        # Safe to run on every start: it changes nothing once they're there.
+        - name: db-init
+          image: postgres:16
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: PGHOST
+              value: "postgres"
+            - name: PGUSER
+              value: "postgres"
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-credentials
+                  key: password
+            - name: GITEA_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-credentials
+                  key: db-password
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -q; do echo "waiting for postgres"; sleep 2; done
+              psql -v ON_ERROR_STOP=1 -v pw="$GITEA_DB_PASSWORD" -d postgres <<'SQL'
+              SELECT format('CREATE ROLE gitea LOGIN PASSWORD %L', :'pw')
+                WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'gitea') \gexec
+              SELECT 'CREATE DATABASE gitea OWNER gitea'
+                WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'gitea') \gexec
+              SQL
+      containers:
+        - name: gitea
+          image: gitea/gitea:28.4-rootless
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000
+              name: http
+            - containerPort: 2222
+              name: ssh
+          envFrom:
+            - configMapRef:
+                name: gitea
+          env:
+            - name: GITEA__database__PASSWD
+              valueFrom:
+                secretKeyRef:
+                  name: gitea-credentials
+                  key: db-password
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "100m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+          livenessProbe:
+            httpGet:
+              path: /api/healthz
+              port: 3000
+            initialDelaySeconds: 60
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/healthz
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/gitea
+              subPath: data
+            - name: data
+              mountPath: /etc/gitea
+              subPath: config
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: gitea-pvc

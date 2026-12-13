@@ -10,10 +10,9 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - transmission.local
-      secretName: transmission-tls
+        - transmission.thenoisykeyboard.com
   rules:
-    - host: transmission.local
+    - host: transmission.thenoisykeyboard.com
       http:
         paths:
           - path: /

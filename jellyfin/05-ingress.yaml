@@ -10,10 +10,9 @@ spec:
   ingressClassName: traefik
   tls:
     - hosts:
-        - jellyfin.local
-      secretName: jellyfin-tls
+        - jellyfin.thenoisykeyboard.com
   rules:
-    - host: jellyfin.local
+    - host: jellyfin.thenoisykeyboard.com
       http:
         paths:
           - path: /

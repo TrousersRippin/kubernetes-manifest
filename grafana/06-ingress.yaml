@@ -7,13 +7,12 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
 spec:
-  ingressClassName: public
+  ingressClassName: traefik
   tls:
     - hosts:
-        - grafana.local
-      secretName: grafana-tls
+        - grafana.thenoisykeyboard.com
   rules:
-    - host: grafana.local
+    - host: grafana.thenoisykeyboard.com
       http:
         paths:
           - path: /

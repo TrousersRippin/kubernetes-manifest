@@ -7,13 +7,12 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
 spec:
-  ingressClassName: public
+  ingressClassName: traefik
   tls:
     - hosts:
-        - loki.local
-      secretName: loki-tls
+        - loki.thenoisykeyboard.com
   rules:
-    - host: loki.local
+    - host: loki.thenoisykeyboard.com
       http:
         paths:
           - path: /
